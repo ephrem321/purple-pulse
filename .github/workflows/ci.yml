@@ -1,0 +1,68 @@
+name: Detection regression
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Python ${{ matrix.python }} on ${{ matrix.os }}
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            python: "3.11"
+          - os: windows-latest
+            python: "3.12"
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt -r requirements-sigma.txt
+      - name: Run tests
+        run: python -m pytest
+      - name: Check detection recall and false positives
+        run: python main.py --lab-mode --run-regression
+      - name: Verify the audit ledger
+        run: python main.py --verify-ledger
+      - name: Parse exported rules with pySigma
+        run: python tools/check_sigma.py output/sigma
+      - name: Upload checked rules
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v7
+        with:
+          name: sigma-rules
+          path: output/sigma/*.yml
+          if-no-files-found: error
+
+  docker:
+    name: Isolated Docker run
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build the lab image
+        run: docker compose build purple-pulse
+      - name: Run the full scenario
+        run: docker compose run --rm purple-pulse
+      - name: Verify the persisted ledger in a fresh container
+        run: docker compose run --rm purple-pulse --verify-ledger
+      - name: Retrieve the report and rules from the volume
+        run: |
+          mkdir docker-output
+          docker compose create purple-pulse
+          docker compose cp purple-pulse:/app/output/. ./docker-output/
+          test -s docker-output/report.json
+          test -s docker-output/audit_ledger.jsonl
+          test "$(find docker-output/sigma -name '*.yml' | wc -l)" -eq 7
+      - name: Run the container tests
+        run: docker compose --profile test run --rm purple-pulse-tests

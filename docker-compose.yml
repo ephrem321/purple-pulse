@@ -1,0 +1,45 @@
+# Isolated lab execution. Containers have NO network, a read-only root filesystem,
+# no Linux capabilities, and write only to the named output volume and a tmpfs.
+services:
+  purple-pulse:
+    build: .
+    image: purple-pulse:1.0.0
+    network_mode: none
+    read_only: true
+    user: "10001:10001"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+    volumes:
+      - pp-output:/app/output
+    command:
+      - --lab-mode
+      - --target
+      - 127.0.0.1
+      - --scenario
+      - full_chain
+      - --output-dir
+      - /app/output
+
+  # docker compose --profile test run --rm purple-pulse-tests
+  purple-pulse-tests:
+    profiles: ["test"]
+    build: .
+    image: purple-pulse:1.0.0
+    network_mode: none
+    read_only: true
+    user: "10001:10001"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+    entrypoint: ["python", "-m", "pytest", "-p", "no:cacheprovider"]
+    command: []
+
+volumes:
+  pp-output:

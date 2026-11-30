@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "description": "Authorized lab scope for purple-pulse. Only loopback and private lab ranges are permitted; public addresses are rejected at load time.",
+  "allowed_hosts": ["localhost"],
+  "allowed_networks": ["127.0.0.1/32", "10.10.0.0/24"]
+}
